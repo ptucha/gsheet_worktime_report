@@ -11,6 +11,7 @@ interface GSheetDocument {
   name: string
   url: string
   status: (typeof STATUSES)[number]
+  month: string | null
   created: Date
   updated: Date
 }
@@ -21,10 +22,23 @@ function parseId(raw: string): number | null {
   return id
 }
 
+// month — дата «год + месяц», день всегда 1-е число.
+// Принимает 'YYYY-MM' или 'YYYY-MM-01'; нормализует к первому числу месяца.
+// Возвращает null, если поле не передано; undefined — если передано невалидно.
+function parseMonth(raw: unknown): Date | null | undefined {
+  if (raw === null || raw === undefined) return null
+  if (typeof raw !== 'string') return undefined
+  const match = raw.match(/^(\d{4})-(\d{2})(?:-01)?$/)
+  if (!match) return undefined
+  const month = Number(match[2])
+  if (month < 1 || month > 12) return undefined
+  return new Date(Date.UTC(Number(match[1]), month - 1, 1))
+}
+
 // GET /gsheets — список всех документов
 gsheetRouter.get('/api/gsheets', async (_req, res) => {
   const { rows } = await pool.query<GSheetDocument>(
-    'SELECT * FROM gsheet_documents ORDER BY id',
+    'SELECT *, month::text AS month FROM gsheet_documents ORDER BY id',
   )
   res.json(rows)
 })
@@ -35,7 +49,7 @@ gsheetRouter.get('/api/gsheet/:id', async (req, res) => {
   if (id === null) return res.status(400).json({ error: 'id должен быть целым положительным числом' })
 
   const { rows } = await pool.query<GSheetDocument>(
-    'SELECT * FROM gsheet_documents WHERE id = $1',
+    'SELECT *, month::text AS month FROM gsheet_documents WHERE id = $1',
     [id],
   )
   if (rows.length === 0) return res.status(404).json({ error: `Документ ${id} не найден` })
@@ -44,20 +58,25 @@ gsheetRouter.get('/api/gsheet/:id', async (req, res) => {
 
 // POST /gsheet — создать новый документ, возвращает id нового документа
 gsheetRouter.post('/api/gsheet', async (req, res) => {
-  const { name, url, status } = (req.body ?? {}) as {
+  const { name, url, status, month } = (req.body ?? {}) as {
     name?: string
     url?: string
     status?: string
+    month?: string
   }
   if (!name || !url) return res.status(400).json({ error: 'Поля name и url обязательны' })
   const st = status ?? 'created'
   if (!(STATUSES as readonly string[]).includes(st)) {
     return res.status(400).json({ error: `status должен быть одним из: ${STATUSES.join(', ')}` })
   }
+  const monthDate = parseMonth(month)
+  if (monthDate === undefined) {
+    return res.status(400).json({ error: 'month должен быть датой вида YYYY-MM (день всегда 1-е число) или YYYY-MM-01' })
+  }
 
   const { rows } = await pool.query<GSheetDocument>(
-    'INSERT INTO gsheet_documents (name, url, status) VALUES ($1, $2, $3) RETURNING *',
-    [name, url, st],
+    'INSERT INTO gsheet_documents (name, url, status, month) VALUES ($1, $2, $3, $4) RETURNING *, month::text AS month',
+    [name, url, st, monthDate],
   )
   // Возвращаем id нового документа
   res.status(201).json({ id: Number(rows[0].id) })
@@ -68,35 +87,33 @@ gsheetRouter.post('/api/gsheet/:id', async (req, res) => {
   const id = parseId(req.params.id)
   if (id === null) return res.status(400).json({ error: 'id должен быть целым положительным числом' })
 
-  const { name, url, status } = (req.body ?? {}) as {
+  const { name, url, status, month } = (req.body ?? {}) as {
     name?: string
     url?: string
     status?: string
+    month?: string
   }
   if (status !== undefined && !(STATUSES as readonly string[]).includes(status)) {
     return res.status(400).json({ error: `status должен быть одним из: ${STATUSES.join(', ')}` })
   }
-
-  try {
-    const { rows } = await pool.query<GSheetDocument>(
-      `UPDATE gsheet_documents SET
-         name = COALESCE($1, name),
-         url = COALESCE($2, url),
-         status = COALESCE($3, status),
-         updated = now()
-       WHERE id = $4
-       RETURNING *`,
-      [name ?? null, url ?? null, status ?? null, id],
-    )
-    if (rows.length === 0) return res.status(404).json({ error: `Документ ${id} не найден` })
-    res.json(rows[0])
-  } catch (err) {
-    // 23505 — unique violation (документ с таким id уже существует)
-    if ((err as { code?: string }).code === '23505') {
-      return res.status(409).json({ error: `Документ с id ${id} уже существует` })
-    }
-    throw err
+  const monthDate = parseMonth(month)
+  if (monthDate === undefined) {
+    return res.status(400).json({ error: 'month должен быть датой вида YYYY-MM (день всегда 1-е число) или YYYY-MM-01' })
   }
+
+  const { rows } = await pool.query<GSheetDocument>(
+    `UPDATE gsheet_documents SET
+       name = COALESCE($1, name),
+       url = COALESCE($2, url),
+       status = COALESCE($3, status),
+       month = COALESCE($4, month),
+       updated = now()
+     WHERE id = $5
+     RETURNING *, month::text AS month`,
+    [name ?? null, url ?? null, status ?? null, monthDate, id],
+  )
+  if (rows.length === 0) return res.status(404).json({ error: `Документ ${id} не найден` })
+  res.json(rows[0])
 })
 
 // DELETE /gsheet/:id — удалить документ
