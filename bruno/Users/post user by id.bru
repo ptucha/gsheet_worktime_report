@@ -1,0 +1,23 @@
+meta {
+  name: Update user
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/api/user/{{userId}}
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "name": "Иванов Иван Иванович",
+    "enabled": false
+  }
+}
+
+vars:pre-request {
+  @number
+  userId: 3
+}

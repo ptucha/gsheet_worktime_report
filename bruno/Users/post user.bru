@@ -1,0 +1,17 @@
+meta {
+  name: Create user
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/user
+  body: json
+}
+
+body:json {
+  {
+    "name": "Иванов И.И.",
+    "position": "Инженер-программист I категории",
+    "enabled": true
+  }
+}
