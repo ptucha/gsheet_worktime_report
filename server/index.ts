@@ -1,5 +1,6 @@
 import express, { type Request, type Response } from 'express'
 import cors from 'cors'
+import { migrate } from './db.js'
 
 // Создаем экземпляр приложения
 const app = express()
@@ -15,7 +16,14 @@ app.get('/api/hello', (_req: Request, res: Response) => {
   res.json({ message: 'Привет с сервера Node.js!' })
 })
 
-// Запуск сервера
-app.listen(PORT, () => {
-  console.log(`Сервер работает на http://localhost:${PORT}`)
-})
+// Применяем миграции, затем запускаем сервер
+migrate()
+  .then(() => {
+    app.listen(PORT, () => {
+      console.log(`Сервер работает на http://localhost:${PORT}`)
+    })
+  })
+  .catch((err) => {
+    console.error('Не удалось применить миграции:', err)
+    process.exit(1)
+  })

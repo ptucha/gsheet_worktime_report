@@ -6,8 +6,9 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "build": "tsc",
-    "start": "nodemon dist/index.js",
-    "dev": "tsc --watch"
+    "start": "nodemon --watch dist dist/index.js",
+    "dev": "tsc --watch",
+    "migrate": "npm run build && node dist/migrate.js"
   },
   "keywords": [],
   "author": "",
@@ -15,12 +16,15 @@
   "type": "module",
   "dependencies": {
     "cors": "^2.8.6",
-    "express": "^5.3.0"
+    "express": "^5.3.0",
+    "node-flyway": "^0.0.13",
+    "pg": "^8.23.1"
   },
   "devDependencies": {
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
     "nodemon": "^3.1.14",
     "typescript": "^7.0.2"
   }

@@ -1,0 +1,9 @@
+# Конфигурация подключения к PostgreSQL (не коммитить!)
+# Скопируйте этот файл в db.config.json и при необходимости поправьте.
+{
+  "host": "localhost",
+  "port": 5432,
+  "database": "somedb",
+  "user": "someuser",
+  "password": "somepass"
+}
