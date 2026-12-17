@@ -13,6 +13,7 @@ const form = reactive({
   name: '',
   url: '',
   status: 'created',
+  month: null,
 })
 
 const loading = ref(false)
@@ -38,6 +39,8 @@ onMounted(async () => {
       form.name = doc.name
       form.url = doc.url
       form.status = doc.status
+      // Сервер отдаёт месяц как 'YYYY-MM-01'; v-date-input работает с объектом Date
+      form.month = doc.month ? new Date(`${doc.month}T00:00:00`) : null
     } catch (e) {
       error.value = e.message
     } finally {
@@ -56,13 +59,21 @@ async function submit() {
     error.value = 'Укажите ссылку на документ'
     return
   }
+  if (!form.month) {
+    error.value = 'Укажите месяц документа'
+    return
+  }
 
   saving.value = true
   try {
+    // Приводим к виду YYYY-MM-01, которого ждёт сервер
+    const y = form.month.getFullYear()
+    const m = String(form.month.getMonth() + 1).padStart(2, '0')
     const payload = {
       name: form.name.trim(),
       url: form.url.trim(),
       status: form.status,
+      month: `${y}-${m}-01`,
     }
     if (editingId.value !== null) {
       await updateGSheet(editingId.value, payload)
@@ -119,6 +130,18 @@ function cancel() {
                 v-model="form.status"
                 :items="statusItems"
                 label="Статус"
+                class="mb-2"
+              />
+
+              <v-date-input
+                v-model="form.month"
+                label="Месяц"
+                view-mode="months"
+                prepend-icon=""
+                prepend-inner-icon="mdi-calendar"
+                hint="Месяц, к которому относится документ"
+                persistent-hint
+                clearable
                 class="mb-4"
               />
 

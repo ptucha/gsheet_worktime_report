@@ -34,9 +34,13 @@ async function load() {
 
 onMounted(load)
 
-function formatDate(value) {
-  if (!value) return ''
-  return new Date(value).toLocaleString('ru-RU')
+// Месяц: 'YYYY-MM-01' от сервера → 'март 2025 г.'
+function formatMonth(value) {
+  if (!value) return '—'
+  return new Date(`${value}T00:00:00`).toLocaleString('ru-RU', {
+    month: 'long',
+    year: 'numeric',
+  })
 }
 
 function askDelete(doc) {
@@ -91,7 +95,7 @@ async function confirmDelete() {
                   <span class="text-subtitle-1 font-weight-medium">{{ doc.name }}</span>
                 </v-list-item-title>
                 <v-list-item-subtitle>
-                  id: {{ doc.id }} · {{ formatDate(doc.updated) }}
+                  id: {{ doc.id }} · {{ formatMonth(doc.month) }}
                   <a
                     v-if="doc.url"
                     :href="doc.url"
