@@ -1,6 +1,7 @@
 import express, { type Request, type Response } from 'express'
 import cors from 'cors'
 import { migrate } from './db.js'
+import { gsheetRouter } from './gsheets.js'
 
 // Создаем экземпляр приложения
 const app = express()
@@ -15,6 +16,9 @@ app.use(express.json())
 app.get('/api/hello', (_req: Request, res: Response) => {
   res.json({ message: 'Привет с сервера Node.js!' })
 })
+
+// CRUD для GSheet-документов
+app.use(gsheetRouter)
 
 // Применяем миграции, затем запускаем сервер
 migrate()
