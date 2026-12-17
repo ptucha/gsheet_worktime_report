@@ -1,0 +1,17 @@
+meta {
+  name: Create gsheet
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/gsheet
+  body: json
+}
+
+body:json {
+  {
+    "name": "Отчёт за декабрь",
+    "url": "https://docs.google.com/spreadsheets/d/abc",
+    "status": "created"
+  }
+}

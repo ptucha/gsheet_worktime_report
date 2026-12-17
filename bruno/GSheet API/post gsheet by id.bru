@@ -1,0 +1,22 @@
+meta {
+  name: Update gsheet
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/gsheet/{{docId}}
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "name": "Отчёт за декабрь (обновлён)",
+    "status": "inprogress"
+  }
+}
+
+vars:pre-request {
+  docId: 2
+}

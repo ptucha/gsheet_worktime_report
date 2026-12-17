@@ -1,0 +1,15 @@
+meta {
+  name: Delete gsheet
+  type: http
+  seq: 4
+}
+
+delete {
+  url: {{baseUrl}}/gsheet/{{docId}}
+  body: none
+  auth: none
+}
+
+vars:pre-request {
+  docId: 2
+}
