@@ -1,10 +1,10 @@
-CREATE TABLE worktime_records (
-  id SERIAL PRIMARY KEY,
-  employee_name VARCHAR(255) NOT NULL,
-  work_date DATE NOT NULL,
-  hours NUMERIC(5, 2) NOT NULL CHECK (hours >= 0),
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+CREATE TABLE gsheet_documents (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(50) NOT NULL,
+  url VARCHAR(250) NOT NULL,
+  status VARCHAR(20) NOT NULL CHECK (status IN ('created', 'inprogress', 'done')),
+  created TIMESTAMP NOT NULL DEFAULT now(),
+  updated TIMESTAMP NOT NULL DEFAULT now()
 );
 
-CREATE INDEX idx_worktime_records_employee_date
-  ON worktime_records (employee_name, work_date);
+CREATE INDEX idx_gsheet_documents_status ON gsheet_documents (status);
