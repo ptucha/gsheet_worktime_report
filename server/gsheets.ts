@@ -22,7 +22,7 @@ function parseId(raw: string): number | null {
 }
 
 // GET /gsheets — список всех документов
-gsheetRouter.get('/gsheets', async (_req, res) => {
+gsheetRouter.get('/api/gsheets', async (_req, res) => {
   const { rows } = await pool.query<GSheetDocument>(
     'SELECT * FROM gsheet_documents ORDER BY id',
   )
@@ -30,7 +30,7 @@ gsheetRouter.get('/gsheets', async (_req, res) => {
 })
 
 // GET /gsheet/:id — один документ
-gsheetRouter.get('/gsheet/:id', async (req, res) => {
+gsheetRouter.get('/api/gsheet/:id', async (req, res) => {
   const id = parseId(req.params.id)
   if (id === null) return res.status(400).json({ error: 'id должен быть целым положительным числом' })
 
@@ -43,7 +43,7 @@ gsheetRouter.get('/gsheet/:id', async (req, res) => {
 })
 
 // POST /gsheet — создать новый документ, возвращает id нового документа
-gsheetRouter.post('/gsheet', async (req, res) => {
+gsheetRouter.post('/api/gsheet', async (req, res) => {
   const { name, url, status } = (req.body ?? {}) as {
     name?: string
     url?: string
@@ -64,7 +64,7 @@ gsheetRouter.post('/gsheet', async (req, res) => {
 })
 
 // POST /gsheet/:id — изменить существующий документ
-gsheetRouter.post('/gsheet/:id', async (req, res) => {
+gsheetRouter.post('/api/gsheet/:id', async (req, res) => {
   const id = parseId(req.params.id)
   if (id === null) return res.status(400).json({ error: 'id должен быть целым положительным числом' })
 
@@ -100,7 +100,7 @@ gsheetRouter.post('/gsheet/:id', async (req, res) => {
 })
 
 // DELETE /gsheet/:id — удалить документ
-gsheetRouter.delete('/gsheet/:id', async (req, res) => {
+gsheetRouter.delete('/api/gsheet/:id', async (req, res) => {
   const id = parseId(req.params.id)
   if (id === null) return res.status(400).json({ error: 'id должен быть целым положительным числом' })
 
