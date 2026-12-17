@@ -34,6 +34,20 @@ const routes = [
     name: 'user-form',
     component: () => import('../views/UserFormView.vue'),
   },
+  {
+    // Список рабочих часов
+    path: '/hour',
+    name: 'hour-list',
+    component: () => import('../views/HourListView.vue'),
+  },
+  {
+    // Форма добавления и редактирования рабочих часов
+    // /hour/new  — добавление
+    // /hour/123  — редактирование записи с id=123
+    path: '/hour/:id?',
+    name: 'hour-form',
+    component: () => import('../views/HourFormView.vue'),
+  },
 ]
 
 export default createRouter({

@@ -4,6 +4,7 @@ const items = [
   { title: 'Главная', to: { name: 'home' }, icon: 'mdi-home' },
   { title: 'Документы', to: { name: 'gsheet-list' }, icon: 'mdi-file-document-outline' },
   { title: 'Пользователи', to: { name: 'user-list' }, icon: 'mdi-account-multiple' },
+  { title: 'Рабочие часы', to: { name: 'hour-list' }, icon: 'mdi-clock-outline' },
 ]
 </script>
 
