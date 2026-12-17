@@ -1,9 +1,11 @@
 meta {
   name: Get gsheets
+  type: http
   seq: 1
 }
 
 get {
-  url: {{baseUrl}}/gsheets
+  url: {{baseUrl}}/api/gsheets
   body: none
+  auth: none
 }

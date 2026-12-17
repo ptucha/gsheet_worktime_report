@@ -1,0 +1,15 @@
+meta {
+  name: Update hour
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/api/hour/{{hourId}}
+  body: json
+}
+
+body:json {
+  {
+    "hours": 24
+  }
+}

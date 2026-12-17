@@ -1,0 +1,19 @@
+meta {
+  name: Create hour
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/hour
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "document_id": 3,
+    "user_id": 4,
+    "hours": 8
+  }
+}
