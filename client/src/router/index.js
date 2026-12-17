@@ -20,6 +20,20 @@ const routes = [
     name: 'gsheet-form',
     component: () => import('../views/GSheetFormView.vue'),
   },
+  {
+    // Список пользователей
+    path: '/user',
+    name: 'user-list',
+    component: () => import('../views/UserListView.vue'),
+  },
+  {
+    // Форма добавления и редактирования пользователя
+    // /user/new  — добавление
+    // /user/123  — редактирование пользователя с id=123
+    path: '/user/:id?',
+    name: 'user-form',
+    component: () => import('../views/UserFormView.vue'),
+  },
 ]
 
 export default createRouter({
