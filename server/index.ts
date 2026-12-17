@@ -4,6 +4,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { migrate } from './db.js'
 import { gsheetRouter } from './gsheets.js'
+import { userRouter } from './users.js'
 
 // Создаем экземпляр приложения
 const app = express()
@@ -21,6 +22,9 @@ app.get('/api/hello', (_req: Request, res: Response) => {
 
 // CRUD для GSheet-документов
 app.use(gsheetRouter)
+
+// CRUD для пользователей
+app.use(userRouter)
 
 // Статические ресурсы клиентской сборки (client/dist)
 // __dirname в рантайме = server/dist, поэтому client/dist — на два уровня выше
