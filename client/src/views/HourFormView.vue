@@ -25,22 +25,31 @@ const loading = ref(false)
 const saving = ref(false)
 const error = ref(null)
 
-// Документы: отсортированы по убыванию month (без month — в конец)
+// Документы: отсортированы по убыванию month (без month — в конец).
+// id нормализуем в Number (pg возвращает bigint строкой), title считаем заранее —
+// item-title в Vuetify принимает имя свойства, не функцию
 async function loadDocuments() {
   const docs = await fetchGSheets()
-  documents.value = [...docs].sort((a, b) => {
-    if (!a.month) return 1
-    if (!b.month) return -1
-    return b.month.localeCompare(a.month)
-  })
+  documents.value = docs
+    .map((d) => ({
+      ...d,
+      id: Number(d.id),
+      title: `${d.name}${d.month ? ` (${d.month.slice(0, 7)})` : ''}`,
+    }))
+    .sort((a, b) => {
+      if (!a.month) return 1
+      if (!b.month) return -1
+      return b.month.localeCompare(a.month)
+    })
 }
 
-// Пользователи: пустое поле «Все» не нужно в форме —
-// но по заданию список начинается с пустого поля и затем отсортирован по алфавиту
+// Пользователи: пустое поле «Все» + отсортированные по алфавиту.
+// id нормализуем в Number
 async function loadUsers() {
   const rows = await fetchUsers()
-  const sorted = [...rows]
+  const sorted = rows
     .filter((u) => u.enabled)
+    .map((u) => ({ ...u, id: Number(u.id) }))
     .sort((a, b) => a.name.localeCompare(b.name, 'ru'))
   users.value = [{ id: null, name: 'Все' }, ...sorted]
 }
@@ -59,16 +68,26 @@ onMounted(async () => {
   if (idParam !== undefined) {
     const id = Number(idParam)
     if (!Number.isInteger(id) || id <= 0) {
-      // Маршрут /hour/new — добавление новой записи
+      // Маршрут /hour/new — добавление новой записи.
+      // Если передан query-параметр document (переход со страницы документа),
+      // сразу подставляем документ в форму
+      const docParam = route.query.document
+      if (docParam !== undefined) {
+        const docId = Number(docParam)
+        if (Number.isInteger(docId) && docId > 0) {
+          form.document_id = docId
+        }
+      }
       return
     }
     editingId.value = id
     loading.value = true
     try {
       const hour = await fetchHour(id)
-      form.document_id = hour.document_id
-      form.user_id = hour.user_id
-      form.hours = hour.hours
+      // pg возвращает bigint строками — нормализуем в числа
+      form.document_id = hour.document_id !== null ? Number(hour.document_id) : null
+      form.user_id = hour.user_id !== null ? Number(hour.user_id) : null
+      form.hours = Number(hour.hours)
     } catch (e) {
       error.value = e.message
     } finally {
@@ -134,7 +153,7 @@ function cancel() {
               <v-select
                 v-model="form.document_id"
                 :items="documents"
-                :item-title="(d) => `${d.name}${d.month ? ' (' + d.month.slice(0, 7) + ')' : ''}`"
+                item-title="title"
                 item-value="id"
                 label="Документ *"
                 required
