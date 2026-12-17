@@ -1,5 +1,7 @@
 import express, { type Request, type Response } from 'express'
 import cors from 'cors'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { migrate } from './db.js'
 import { gsheetRouter } from './gsheets.js'
 
@@ -19,6 +21,17 @@ app.get('/api/hello', (_req: Request, res: Response) => {
 
 // CRUD для GSheet-документов
 app.use(gsheetRouter)
+
+// Статические ресурсы клиентской сборки (client/dist)
+// __dirname в рантайме = server/dist, поэтому client/dist — на два уровня выше
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const clientDist = path.resolve(__dirname, '../../client/dist')
+app.use(express.static(clientDist))
+
+// SPA-fallback: не-API GET-запросы отдают index.html (для клиентского роутинга)
+app.get(/^\/(?!api\/).*/, (_req: Request, res: Response) => {
+  res.sendFile(path.join(clientDist, 'index.html'))
+})
 
 // Применяем миграции, затем запускаем сервер
 migrate()
