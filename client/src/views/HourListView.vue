@@ -46,18 +46,19 @@ async function loadUsers() {
   users.value = [{ id: null, name: 'Все' }, ...sorted]
 }
 
-// Загрузка часов с учётом фильтров
+// Загрузка часов с учётом фильтров.
+// selectedDocument / selectedUser с item-value="id" хранят числовой id (или null)
 async function load() {
   loading.value = true
   error.value = null
   try {
     let rows
-    if (selectedDocument.value) {
+    if (selectedDocument.value != null) {
       // Часы выбранного документа (сортировка на сервере по убыванию month)
-      rows = await fetchHoursByDocument(selectedDocument.value.id)
-    } else if (selectedUser.value && selectedUser.value.id !== null) {
+      rows = await fetchHoursByDocument(selectedDocument.value)
+    } else if (selectedUser.value != null) {
       // Часы выбранного пользователя
-      rows = await fetchHoursByUser(selectedUser.value.id)
+      rows = await fetchHoursByUser(selectedUser.value)
     } else {
       rows = await fetchHours()
     }
