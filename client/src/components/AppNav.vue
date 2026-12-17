@@ -1,0 +1,22 @@
+<script setup>
+// Меню навигации. v-list-item с `to` подсвечивает активный маршрут автоматически
+const items = [
+  { title: 'Главная', to: { name: 'home' }, icon: 'mdi-home' },
+  { title: 'Документы', to: { name: 'gsheet-list' }, icon: 'mdi-file-document-outline' },
+]
+</script>
+
+<template>
+  <v-navigation-drawer permanent>
+    <v-list nav>
+      <v-list-item
+        v-for="item in items"
+        :key="item.title"
+        :to="item.to"
+        :prepend-icon="item.icon"
+        :title="item.title"
+        exact
+      />
+    </v-list>
+  </v-navigation-drawer>
+</template>
