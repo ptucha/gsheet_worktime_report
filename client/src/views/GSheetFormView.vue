@@ -174,8 +174,8 @@ function cancel() {
       {{ error }}
     </v-alert>
 
-    <v-row justify="center">
-      <v-col cols="12" md="8" lg="6">
+    <v-row>
+      <v-col cols="12" lg="10" xl="8">
         <v-card>
           <v-progress-linear v-if="loading" indeterminate color="primary" />
 

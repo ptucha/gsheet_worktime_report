@@ -157,8 +157,8 @@ function monthTitle(id) {
     </div>
 
     <!-- Список часов -->
-    <v-row justify="center">
-      <v-col cols="12" md="10" lg="8">
+    <v-row>
+      <v-col cols="12" lg="10" xl="8">
         <v-card>
           <v-progress-linear v-if="loading" indeterminate color="primary" />
 

@@ -18,6 +18,7 @@ const items = [
         :prepend-icon="item.icon"
         :title="item.title"
         exact
+        class="text-left"
       />
     </v-list>
   </v-navigation-drawer>
