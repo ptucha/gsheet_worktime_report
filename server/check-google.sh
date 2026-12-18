@@ -1,0 +1,1 @@
+SPREADSHEET_ID=1nAkGvkn0fzCVZvXFQxiqm5J4loFEiOxFGcRuTsfGU9I node --experimental-strip-types check-google.ts
