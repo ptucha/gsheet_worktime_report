@@ -28,3 +28,11 @@ export async function showUsers(documentId) {
     body: JSON.stringify({ id: Number(documentId) }),
   })
 }
+
+// Обновить/создать сотрудника в таблице users по данным из Google-таблицы
+export async function updateUserFromGSheet(user) {
+  return request('/gsheet/update', {
+    method: 'POST',
+    body: JSON.stringify({ name: user.name, position: user.position }),
+  })
+}

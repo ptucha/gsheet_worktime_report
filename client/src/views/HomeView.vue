@@ -1,7 +1,7 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import { fetchGSheets } from '../api/gsheets'
-import { showUsers } from '../api/tools'
+import { showUsers, updateUserFromGSheet } from '../api/tools'
 
 const documents = ref([])
 const selectedDocument = ref(null)
@@ -9,6 +9,8 @@ const employees = ref([])
 const loadingDocuments = ref(false)
 const loadingEmployees = ref(false)
 const error = ref(null)
+// Индекс сотрудника, для которого сейчас идёт обновление (null — никто)
+const updatingIndex = ref(null)
 
 // Список документов для выбора: отсортирован по убыванию month
 async function loadDocuments() {
@@ -43,6 +45,20 @@ async function loadEmployees() {
     employees.value = []
   } finally {
     loadingEmployees.value = false
+  }
+}
+
+// Обновить сотрудника в таблице users и перечитать список
+async function updateUser(user, index) {
+  updatingIndex.value = index
+  error.value = null
+  try {
+    await updateUserFromGSheet(user)
+    await loadEmployees()
+  } catch (e) {
+    error.value = e.message
+  } finally {
+    updatingIndex.value = null
   }
 }
 </script>
@@ -102,9 +118,24 @@ async function loadEmployees() {
                   <v-chip
                     :color="user.should_be_updated ? 'orange' : 'green'"
                     size="small"
+                    class="mr-2"
                   >
                     {{ user.should_be_updated ? 'Требует обновления' : 'Актуален' }}
                   </v-chip>
+
+                  <!-- Обновить -->
+                  <v-btn
+                    v-if="user.should_be_updated"
+                    color="primary"
+                    variant="tonal"
+                    size="small"
+                    prepend-icon="mdi-refresh"
+                    :loading="updatingIndex === i"
+                    :disabled="updatingIndex !== null && updatingIndex !== i"
+                    @click="updateUser(user, i)"
+                  >
+                    Обновить
+                  </v-btn>
                 </template>
               </v-list-item>
             </template>
