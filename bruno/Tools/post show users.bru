@@ -1,0 +1,21 @@
+meta {
+  name: Show users from gsheet
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/tool/show_users
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "id": {{docId}}
+  }
+}
+
+vars:pre-request {
+  docId: 12
+}
