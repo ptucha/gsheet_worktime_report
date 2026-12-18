@@ -4,7 +4,7 @@ import { pool } from './db.js'
 // Роутер для работы с пользователями
 export const userRouter = Router()
 
-const POSITIONS = [
+export const POSITIONS = [
   'Ведущий инженер-программист',
   'Инженер-программист I категории',
   'Инженер-программист',

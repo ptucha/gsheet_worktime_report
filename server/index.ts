@@ -22,6 +22,11 @@ app.get('/api/hello', (_req: Request, res: Response) => {
   res.json({ message: 'Привет с сервера Node.js!' })
 })
 
+// Инструменты работы с Google Sheets.
+// Подключается раньше gsheetRouter: иначе POST /api/gsheet/update
+// перехватывается маршрутом POST /api/gsheet/:id
+app.use(toolRouter)
+
 // CRUD для GSheet-документов
 app.use(gsheetRouter)
 
@@ -30,9 +35,6 @@ app.use(userRouter)
 
 // CRUD для рабочих часов
 app.use(hourRouter)
-
-// Инструменты работы с Google Sheets
-app.use(toolRouter)
 
 // Статические ресурсы клиентской сборки (client/dist)
 // __dirname в рантайме = server/dist, поэтому client/dist — на два уровня выше

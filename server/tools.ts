@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { pool } from './db.js'
 import { readSheetValues } from './services/google.service.js'
+import { POSITIONS } from './users.js'
 
 // Роутер для инструментов работы с Google Sheets
 export const toolRouter = Router()
@@ -95,4 +96,59 @@ toolRouter.post('/api/tool/show_users', async (req, res) => {
   }
 
   res.json(users)
+})
+
+interface UpdateUserRequest {
+  name?: string
+  position?: string | null
+}
+
+// POST /api/gsheet/update
+// Обновляет сотрудника из таблицы users данными пользователя из Google-таблицы:
+// если запись с таким именем есть — обновляет у неё должность,
+// если нет — создаёт новую запись с указанными именем и должностью.
+toolRouter.post('/api/gsheet/update', async (req, res) => {
+  const { name, position } = (req.body ?? {}) as UpdateUserRequest
+  if (!name || typeof name !== 'string' || !name.trim()) {
+    return res.status(400).json({ error: 'Поле name обязательно' })
+  }
+  const trimmedName = name.trim()
+  const trimmedPosition =
+    typeof position === 'string' && position.trim() !== '' ? position.trim() : null
+  if (!trimmedPosition) {
+    return res.status(400).json({ error: 'Поле position обязательно' })
+  }
+  if (!(POSITIONS as readonly string[]).includes(trimmedPosition)) {
+    return res.status(400).json({ error: `position должен быть одним из: ${POSITIONS.join(', ')}` })
+  }
+
+  // Ищем запись с таким именем; если есть — обновляем должность, иначе создаём
+  const { rows } = await pool.query<{ id: string; created: boolean }>(
+    `WITH existing AS (
+       SELECT id FROM users WHERE name = $1 LIMIT 1
+     ),
+     updated AS (
+       UPDATE users SET position = $2
+       WHERE id = (SELECT id FROM existing)
+       RETURNING id, false AS created
+     ),
+     inserted AS (
+       INSERT INTO users (name, position)
+       SELECT $1, $2
+       WHERE NOT EXISTS (SELECT 1 FROM updated)
+       RETURNING id, true AS created
+     )
+     SELECT * FROM updated
+     UNION ALL
+     SELECT * FROM inserted`,
+    [trimmedName, trimmedPosition],
+  )
+
+  const row = rows[0]
+  res.json({
+    id: Number(row.id),
+    name: trimmedName,
+    position: trimmedPosition,
+    created: row.created,
+  })
 })
