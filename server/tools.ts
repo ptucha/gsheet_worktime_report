@@ -26,7 +26,8 @@ interface ShowUsersRequest {
 // по id загружает документ из БД, из url извлекает id Google-таблицы,
 // по Google API читает вторую (B — имя) и третью (C — должность) колонки
 // начиная с 8-й строки, пропуская строки с пустым именем.
-// Возвращает [{name, position}].
+// Возвращает [{name, position, should_be_updated}]: should_be_updated = false,
+// если в таблице users есть строка с совпадающими name и position, иначе true.
 toolRouter.post('/api/tool/show_users', async (req, res) => {
   const { id } = (req.body ?? {}) as ShowUsersRequest
   if (id === undefined || !Number.isInteger(id) || id <= 0) {
@@ -61,8 +62,17 @@ toolRouter.post('/api/tool/show_users', async (req, res) => {
   }
 
   // 4. Собираем список: имя из колонки B, должность из колонки C.
-  //    Строки с пустой ячейкой имени пропускаются; пустая должность -> null
-  const users: { name: string; position: string | null }[] = []
+  //    Строки с пустой ячейкой имени пропускаются; пустая должность -> null.
+  //    Для каждого пользователя проверяем: есть ли в таблице users строка,
+  //    где совпадают и name, и position (should_be_updated = false),
+  //    иначе should_be_updated = true.
+  interface SheetUser {
+    name: string
+    position: string | null
+    should_be_updated: boolean
+  }
+  const users: SheetUser[] = []
+
   for (const row of raw) {
     const name = row?.[0] !== null && row?.[0] !== undefined ? String(row[0]).trim() : ''
     if (!name) continue // пустые ячейки имени пропускаются
@@ -70,7 +80,18 @@ toolRouter.post('/api/tool/show_users', async (req, res) => {
       row?.[1] !== null && row?.[1] !== undefined && String(row[1]).trim() !== ''
         ? String(row[1]).trim()
         : null
-    users.push({ name, position })
+
+    // Проверяем наличие строки с совпадающими name и position.
+    // position IS NOT DISTINCT FROM ... корректно сравнивает и с NULL.
+    const existing = await pool.query<{ exists: boolean }>(
+      `SELECT EXISTS (
+         SELECT 1 FROM users WHERE name = $1 AND position IS NOT DISTINCT FROM $2
+       ) AS exists`,
+      [name, position],
+    )
+    const should_be_updated = !existing.rows[0].exists
+
+    users.push({ name, position, should_be_updated })
   }
 
   res.json(users)
