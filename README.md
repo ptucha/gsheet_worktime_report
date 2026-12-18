@@ -155,6 +155,36 @@ SPREADSHEET_ID=<id таблицы> node --experimental-strip-types check-google.
 
 ---
 
+## Развёртывание через Docker Compose
+
+Стек из двух контейнеров: `db` (PostgreSQL) и `app` (Node.js, раздаёт API и собранный клиент, при старте применяет миграции Flyway).
+
+```bash
+# 1. Заполните переменные окружения
+cp .env.example .env        # укажите POSTGRES_PASSWORD (обязательно) и при необходимости POSTGRES_DB/USER, APP_PORT
+
+# 2. Положите ключ сервисного аккаунта Google (монтируется в контейнер read-only)
+cp server/google.config.example.json server/google.config.json
+# ...и заполните его
+
+# 3. Сборка и запуск
+docker compose up --build -d
+
+# Или сборка образа через Bake (без запуска)
+docker buildx bake -f docker-bake.hcl
+
+# Проверка
+curl http://localhost:3000/api/hello
+docker compose logs -f app
+```
+
+Особенности:
+- подключение к БД задаётся переменными `DB_HOST/DB_PORT/DB_DATABASE/DB_USER/DB_PASSWORD` (в `compose.yaml` они уже прокинуты в `app`); локально без них по-прежнему читается `server/db.config.json`;
+- `server/db.config.json` и `server/google.config.json` в образ не попадают (исключены `.dockerignore`);
+- порт PostgreSQL наружу не публикуется — доступ только по внутренней сети Compose;
+- Flyway CLI скачивается при первом старте в volume `flyway-cli`, поэтому контейнеру нужен доступ в интернет;
+- данные БД хранятся в volume `pgdata`.
+
 ## Справка
 
 ### Скрипты сервера (`server/`)
@@ -189,6 +219,8 @@ SPREADSHEET_ID=<id таблицы> node --experimental-strip-types check-google.
 | `DELETE /api/hour/:id` | удалить запись |
 | `GET /api/hours/document/:id` | часы документа (по убыванию месяца) |
 | `GET /api/hours/user/:id` | часы пользователя (по убыванию месяца) |
+| `POST /api/tool/show_users` | список сотрудников из Google-таблицы документа (`{id}`) |
+| `POST /api/gsheet/update` | обновить должность сотрудника или создать его (`{name, position}`) |
 
 Коллекция Bruno для ручной проверки — в папке `bruno/`.
 

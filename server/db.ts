@@ -11,8 +11,17 @@ export interface DbConfig {
   password: string
 }
 
-// Читаем конфигурацию подключения из db.config.json (файл в .gitignore)
+// Конфигурация подключения: в контейнере задаётся переменными окружения
+// (см. compose.yaml), локально читается из db.config.json (файл в .gitignore)
 export function loadDbConfig(): DbConfig {
+  const { DB_HOST, DB_PORT, DB_DATABASE, DB_USER, DB_PASSWORD } = process.env
+  if (DB_HOST && DB_PORT && DB_DATABASE && DB_USER && DB_PASSWORD) {
+    const port = Number(DB_PORT)
+    if (!Number.isInteger(port) || port <= 0) {
+      throw new Error(`DB_PORT должен быть целым положительным числом, получено: ${DB_PORT}`)
+    }
+    return { host: DB_HOST, port, database: DB_DATABASE, user: DB_USER, password: DB_PASSWORD }
+  }
   return JSON.parse(readFileSync(resolve(process.cwd(), 'db.config.json'), 'utf-8'))
 }
 

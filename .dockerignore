@@ -1,0 +1,24 @@
+# --- из .gitignore проекта ---
+.vscode
+report.json
+report.html
+
+# --- секреты и локальные конфиги ---
+.git
+.gitignore
+.env
+.env.*
+server/db.config.json
+server/google.config.json
+
+# --- зависимости и результаты сборки ---
+client/node_modules
+client/dist
+server/node_modules
+server/dist
+
+# --- не нужно для сборки образа ---
+.github
+bruno
+README.md
+*.log

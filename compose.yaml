@@ -1,0 +1,52 @@
+name: gsheet-worktime-report
+
+services:
+  db:
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-worktime}
+      POSTGRES_USER: ${POSTGRES_USER:-worktime}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD не задан — скопируйте .env.example в .env и заполните}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_DATABASE: ${POSTGRES_DB:-worktime}
+      DB_USER: ${POSTGRES_USER:-worktime}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD не задан — скопируйте .env.example в .env и заполните}
+      # Порт внутри контейнера зафиксирован в server/index.ts (3000)
+    ports:
+      # Наружу публикуем только приложение; PostgreSQL доступен только по внутренней сети
+      - "${APP_PORT:-3000}:3000"
+    volumes:
+      # Ключ сервисного аккаунта Google (в .gitignore, в образ не попадает)
+      - ./server/google.config.json:/app/server/google.config.json:ro
+      # Кэш скачанного Flyway CLI: переживает пересоздание контейнера
+      - flyway-cli:/home/node/.node-flyway
+    healthcheck:
+      # В образе нет curl/wget — проверяем встроенным в Node fetch
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/hello').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  pgdata:
+  flyway-cli:
