@@ -24,8 +24,9 @@ interface ShowUsersRequest {
 // POST /api/tool/show_users
 // Выводит список сотрудников выбранного документа:
 // по id загружает документ из БД, из url извлекает id Google-таблицы,
-// по Google API читает вторую колонку (B) начиная с 8-й строки,
-// пропуская пустые ячейки. Возвращает массив строк.
+// по Google API читает вторую (B — имя) и третью (C — должность) колонки
+// начиная с 8-й строки, пропуская строки с пустым именем.
+// Возвращает [{name, position}].
 toolRouter.post('/api/tool/show_users', async (req, res) => {
   const { id } = (req.body ?? {}) as ShowUsersRequest
   if (id === undefined || !Number.isInteger(id) || id <= 0) {
@@ -47,11 +48,11 @@ toolRouter.post('/api/tool/show_users', async (req, res) => {
     return res.status(400).json({ error: `Не удалось извлечь id таблицы из url: ${rows[0].url}` })
   }
 
-  // 3. Читаем вторую колонку (B) начиная с 8-й строки по Google API.
-  //    B8:B — от 8-й строки до конца; пустые ячейки пропускаются ниже.
+  // 3. Читаем вторую (B — имя) и третью (C — должность) колонки
+  //    начиная с 8-й строки по Google API. B8:C — от 8-й строки до конца.
   let raw: (string | number | boolean | null)[][]
   try {
-    raw = await readSheetValues(spreadsheetId, 'B8:B')
+    raw = await readSheetValues(spreadsheetId, 'B8:C')
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
     return res.status(502).json({
@@ -59,11 +60,18 @@ toolRouter.post('/api/tool/show_users', async (req, res) => {
     })
   }
 
-  // 4. Превращаем в массив строк, пропуская пустые ячейки
-  const users = raw
-    .map((row) => row?.[0])
-    .filter((v) => v !== null && v !== undefined && String(v).trim() !== '')
-    .map((v) => String(v).trim())
+  // 4. Собираем список: имя из колонки B, должность из колонки C.
+  //    Строки с пустой ячейкой имени пропускаются; пустая должность -> null
+  const users: { name: string; position: string | null }[] = []
+  for (const row of raw) {
+    const name = row?.[0] !== null && row?.[0] !== undefined ? String(row[0]).trim() : ''
+    if (!name) continue // пустые ячейки имени пропускаются
+    const position =
+      row?.[1] !== null && row?.[1] !== undefined && String(row[1]).trim() !== ''
+        ? String(row[1]).trim()
+        : null
+    users.push({ name, position })
+  }
 
   res.json(users)
 })
