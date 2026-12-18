@@ -11,5 +11,6 @@
     "resolveJsonModule": true,
     "types": ["node"]
   },
-  "include": ["*.ts", "services/*.ts"]
+  "include": ["*.ts", "services/*.ts"],
+  "exclude": ["check-google.ts", "check-google.sh"]
 }

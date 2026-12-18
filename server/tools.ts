@@ -1,0 +1,69 @@
+import { Router } from 'express'
+import { pool } from './db.js'
+import { readSheetValues } from './services/google.service.js'
+
+// Роутер для инструментов работы с Google Sheets
+export const toolRouter = Router()
+
+/**
+ * Извлекает id таблицы из её URL.
+ * Поддерживает форматы:
+ *   https://docs.google.com/spreadsheets/d/<id>/edit...
+ *   https://docs.google.com/spreadsheets/d/<id>
+ */
+function extractSpreadsheetId(url: string): string | null {
+  const match = url.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/)
+  return match ? match[1] : null
+}
+
+interface ShowUsersRequest {
+  /** id документа из БД (gsheet_documents.id) */
+  id?: number
+}
+
+// POST /api/tool/show_users
+// Выводит список сотрудников выбранного документа:
+// по id загружает документ из БД, из url извлекает id Google-таблицы,
+// по Google API читает вторую колонку (B) начиная с 8-й строки,
+// пропуская пустые ячейки. Возвращает массив строк.
+toolRouter.post('/api/tool/show_users', async (req, res) => {
+  const { id } = (req.body ?? {}) as ShowUsersRequest
+  if (id === undefined || !Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ error: 'id должен быть целым положительным числом (id документа)' })
+  }
+
+  // 1. Загружаем документ из БД
+  const { rows } = await pool.query<{ url: string }>(
+    'SELECT url FROM gsheet_documents WHERE id = $1',
+    [id],
+  )
+  if (rows.length === 0) {
+    return res.status(404).json({ error: `Документ ${id} не найден` })
+  }
+
+  // 2. Из url документа получаем id Google-таблицы
+  const spreadsheetId = extractSpreadsheetId(rows[0].url)
+  if (!spreadsheetId) {
+    return res.status(400).json({ error: `Не удалось извлечь id таблицы из url: ${rows[0].url}` })
+  }
+
+  // 3. Читаем вторую колонку (B) начиная с 8-й строки по Google API.
+  //    B8:B — от 8-й строки до конца; пустые ячейки пропускаются ниже.
+  let raw: (string | number | boolean | null)[][]
+  try {
+    raw = await readSheetValues(spreadsheetId, 'B8:B')
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err)
+    return res.status(502).json({
+      error: `Не удалось прочитать таблицу ${spreadsheetId}: ${message.split('\n')[0]}`,
+    })
+  }
+
+  // 4. Превращаем в массив строк, пропуская пустые ячейки
+  const users = raw
+    .map((row) => row?.[0])
+    .filter((v) => v !== null && v !== undefined && String(v).trim() !== '')
+    .map((v) => String(v).trim())
+
+  res.json(users)
+})
