@@ -234,6 +234,154 @@ export async function copySpreadsheet(
   }
 }
 
+// Русские названия месяцев в именительном падеже
+export const MONTHS_RU = [
+  'январь',
+  'февраль',
+  'март',
+  'апрель',
+  'май',
+  'июнь',
+  'июль',
+  'август',
+  'сентябрь',
+  'октябрь',
+  'ноябрь',
+  'декабрь',
+]
+
+/**
+ * Очищает скопированную таблицу:
+ * для всех вкладок, кроме последней, начиная с 8-й строки и до строки
+ * с «ИТОГО» в столбце D (не включая её): если в столбце D есть текст,
+ * а в столбце E — число, значения этих ячеек удаляются.
+ * @param spreadsheetId id таблицы (копии)
+ */
+export async function clearCopiedSpreadsheet(spreadsheetId: string): Promise<void> {
+  const sheets = getSheetsClient()
+
+  // 1. Метаданные листов в порядке вкладок
+  const meta = await sheets.spreadsheets.get({
+    spreadsheetId,
+    fields: 'sheets.properties(sheetId,title,index)',
+  })
+  const allSheets = (meta.data.sheets ?? [])
+    .filter((s) => s.properties?.title)
+    .sort((a, b) => (a.properties?.index ?? 0) - (b.properties?.index ?? 0))
+
+  // Все вкладки, кроме последней
+  const targetSheets = allSheets.slice(0, -1)
+  if (targetSheets.length === 0) return
+
+  const rangesToClear: string[] = []
+
+  for (const sheet of targetSheets) {
+    const title = sheet.properties!.title!
+    const quoted = `'${title.replace(/'/g, "''")}'`
+
+    // 2. Столбцы D и E начиная с 8-й строки.
+    //    UNFORMATTED_VALUE: числа приходят числами, текст — строками.
+    const resp = await sheets.spreadsheets.values.get({
+      spreadsheetId,
+      range: `${quoted}!D8:E`,
+      valueRenderOption: 'UNFORMATTED_VALUE',
+    })
+    const rows = resp.data.values ?? []
+
+    // 3. Строка с «ИТОГО» в столбце D (граница очистки, не включается)
+    const totalIdx = rows.findIndex((row) => {
+      const d = row?.[0]
+      return d !== null && d !== undefined && String(d).trim().toUpperCase().indexOf('ИТОГО') != -1
+    })
+    if (totalIdx === -1) continue // граница не найдена — вкладку не трогаем
+
+    // 4. Строки от 8-й до строки «ИТОГО»: D — текст, E — число
+    for (let i = 0; i < totalIdx; i++) {
+      const d = rows[i]?.[0]
+      const e = rows[i]?.[1]
+      const dIsText = typeof d === 'string' && d.trim() !== ''
+      const eIsNumber = typeof e === 'number' && Number.isFinite(e)
+      if (dIsText && eIsNumber) {
+        rangesToClear.push(`${quoted}!D${8 + i}:E${8 + i}`)
+      }
+    }
+  }
+
+  if (rangesToClear.length === 0) return
+
+  // 5. Удаляем значения (форматирование сохраняется)
+  await sheets.spreadsheets.values.batchClear({
+    spreadsheetId,
+    requestBody: { ranges: rangesToClear },
+  })
+}
+
+/**
+ * Обновляет заголовки листов скопированной таблицы.
+ * На листах, где есть объединённые ячейки C5:D5, находится название вида
+ * «за <месяц> <год> года»; оно заменяется на «за <месяц> <год> года»
+ * с переданными месяцем и годом.
+ * @param spreadsheetId id таблицы (копии)
+ * @param monthIndex месяц (0 — январь)
+ * @param year год
+ */
+export async function updateCopiedSpreadsheetTitles(
+  spreadsheetId: string,
+  monthIndex: number,
+  year: number,
+): Promise<void> {
+  const sheets = getSheetsClient()
+
+  const meta = await sheets.spreadsheets.get({
+    spreadsheetId,
+    fields: 'sheets(properties(title),merges)',
+  })
+
+  // Листы, где есть объединение C5:D5
+  // (C = 3-я колонка: startColumnIndex 2, endColumnIndex 4; 5-я строка: startRowIndex 4, endRowIndex 5)
+  const candidates: string[] = []
+  for (const sheet of meta.data.sheets ?? []) {
+    const title = sheet.properties?.title
+    if (!title) continue
+    const hasMerge = (sheet.merges ?? []).some(
+      (m) =>
+        m.startRowIndex === 4 &&
+        m.endRowIndex === 5 &&
+        m.startColumnIndex === 2 &&
+        m.endColumnIndex === 4,
+    )
+    if (hasMerge) candidates.push(title)
+  }
+  if (candidates.length === 0) return
+
+  const ranges = candidates.map((t) => `'${t.replace(/'/g, "''")}'!C5`)
+  const current = await sheets.spreadsheets.values.batchGet({
+    spreadsheetId,
+    ranges,
+    valueRenderOption: 'UNFORMATTED_VALUE',
+  })
+  const valueRanges = current.data.valueRanges ?? []
+
+  const titleText = `за ${MONTHS_RU[monthIndex]} ${year} года`
+  const updates: { range: string; values: string[][] }[] = []
+
+  valueRanges.forEach((vr, i) => {
+    const raw = vr.values?.[0]?.[0]
+    const text = raw === null || raw === undefined ? '' : String(raw)
+    // Заменяем только если там действительно заголовок вида «за ... <год> года»
+    if (/^\s*за\s+.+\s+\d{4}\s+года\s*$/i.test(text)) {
+      updates.push({ range: ranges[i], values: [[titleText]] })
+    }
+  })
+
+  if (updates.length === 0) return
+
+  await sheets.spreadsheets.values.batchUpdate({
+    spreadsheetId,
+    requestBody: { valueInputOption: 'RAW', data: updates },
+  })
+}
+
 /**
  * Возвращает метаданные таблицы (название, URL, список листов).
  */

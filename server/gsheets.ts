@@ -1,6 +1,11 @@
 import { Router } from 'express'
 import { pool } from './db.js'
-import { copySpreadsheet } from './services/google.service.js'
+import {
+  MONTHS_RU,
+  clearCopiedSpreadsheet,
+  copySpreadsheet,
+  updateCopiedSpreadsheetTitles,
+} from './services/google.service.js'
 import { extractSpreadsheetId } from './tools.js'
 
 // Роутер для работы с GSheet-документами
@@ -118,8 +123,14 @@ gsheetRouter.post('/api/gsheet/:id', async (req, res) => {
   res.json(rows[0])
 })
 
+// Имя копии по умолчанию: «Отчёт <месяц> <год>» (текущие месяц и год)
+function defaultCopyName(monthIndex: number, year: number): string {
+  return `Отчет ${MONTHS_RU[monthIndex]} ${year}`
+}
+
 // POST /gsheet/:id/copy — создать копию Google-таблицы документа
-// в том же каталоге с новым именем (по умолчанию «<name> (копия)»)
+// в том же каталоге с новым именем (по умолчанию «Отчёт <месяц> <год>»)
+// и очистить её (см. clearCopiedSpreadsheet)
 gsheetRouter.post('/api/gsheet/:id/copy', async (req, res) => {
   const id = parseId(req.params.id)
   if (id === null) return res.status(400).json({ error: 'id должен быть целым положительным числом' })
@@ -137,18 +148,37 @@ gsheetRouter.post('/api/gsheet/:id/copy', async (req, res) => {
     return res.status(400).json({ error: `Не удалось извлечь id таблицы из url: ${rows[0].url}` })
   }
 
-  const copyName =
-    typeof name === 'string' && name.trim() !== '' ? name.trim() : `${rows[0].name} (копия)`
+  // Текущие месяц и год: из них строится имя копии и обновляются заголовки листов
+  const now = new Date()
+  const monthIndex = now.getMonth()
+  const year = now.getFullYear()
 
+  const copyName =
+    typeof name === 'string' && name.trim() !== '' ? name.trim() : defaultCopyName(monthIndex, year)
+
+  let copy: { id: string; name: string; url: string }
   try {
-    const copy = await copySpreadsheet(spreadsheetId, copyName)
-    res.status(201).json(copy)
+    copy = await copySpreadsheet(spreadsheetId, copyName)
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
-    res.status(502).json({
+    return res.status(502).json({
       error: `Не удалось скопировать таблицу ${spreadsheetId}: ${message.split('\n')[0]}`,
     })
   }
+
+  try {
+    await clearCopiedSpreadsheet(copy.id)
+    await updateCopiedSpreadsheetTitles(copy.id, monthIndex, year)
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err)
+    return res.status(502).json({
+      error:
+        `Таблица скопирована (id ${copy.id}, ${copy.url}), ` +
+        `но не удалось её очистить/обновить заголовки: ${message.split('\n')[0]}`,
+    })
+  }
+
+  res.status(201).json(copy)
 })
 
 // DELETE /gsheet/:id — удалить документ
