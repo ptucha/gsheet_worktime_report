@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import {
   fetchGSheets,
   deleteGSheet,
+  copyGSheet,
   statusLabel,
   statusColor,
 } from '../api/gsheets'
@@ -12,6 +13,9 @@ const router = useRouter()
 const documents = ref([])
 const loading = ref(false)
 const error = ref(null)
+
+// Идёт копирование: id документа (для кнопки в строке) или 'empty' (для «Создать пустой отчёт»)
+const copying = ref(null)
 
 // Диалог подтверждения удаления
 const deleteDialog = ref(false)
@@ -41,6 +45,36 @@ function formatMonth(value) {
     month: 'long',
     year: 'numeric',
   })
+}
+
+// Создать копию документа
+async function copyDocument(doc) {
+  copying.value = doc.id
+  error.value = null
+  try {
+    await copyGSheet(doc.id)
+    await load()
+  } catch (e) {
+    error.value = e.message
+  } finally {
+    copying.value = null
+  }
+}
+
+// Создать пустой отчёт: копия документа с самым большим id
+async function createEmptyReport() {
+  const latest = documents.value[0] // список отсортирован по убыванию id
+  if (!latest) return
+  copying.value = 'empty'
+  error.value = null
+  try {
+    await copyGSheet(latest.id)
+    await load()
+  } catch (e) {
+    error.value = e.message
+  } finally {
+    copying.value = null
+  }
 }
 
 function askDelete(doc) {
@@ -73,10 +107,21 @@ async function confirmDelete() {
       {{ error }}
     </v-alert>
 
-    <!-- Кнопка «Добавить» над списком -->
-    <div class="mb-4">
+    <!-- Кнопки действий над списком -->
+    <div class="mb-4 d-flex flex-wrap ga-3">
       <v-btn color="primary" prepend-icon="mdi-plus" :to="{ name: 'gsheet-form' }">
         Добавить
+      </v-btn>
+
+      <v-btn
+        color="primary"
+        variant="tonal"
+        prepend-icon="mdi-file-plus-outline"
+        :disabled="documents.length === 0 || (copying !== null && copying !== 'empty')"
+        :loading="copying === 'empty'"
+        @click="createEmptyReport"
+      >
+        Создать пустой отчёт
       </v-btn>
     </div>
 
@@ -111,6 +156,18 @@ async function confirmDelete() {
                   <v-chip :color="statusColor(doc.status)" size="small" class="mr-2">
                     {{ statusLabel(doc.status) }}
                   </v-chip>
+
+                  <!-- Копировать -->
+                  <v-btn
+                    icon="mdi-content-copy"
+                    color="primary"
+                    variant="text"
+                    density="comfortable"
+                    title="Создать пустой отчёт"
+                    :loading="copying === doc.id"
+                    :disabled="copying !== null && copying !== doc.id"
+                    @click="copyDocument(doc)"
+                  />
 
                   <!-- Редактировать -->
                   <v-btn

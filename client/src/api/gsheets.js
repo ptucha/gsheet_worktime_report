@@ -71,3 +71,12 @@ export async function deleteGSheet(id) {
     method: 'DELETE',
   })
 }
+
+// Создать копию Google-таблицы документа.
+// name необязателен: без него сервер назовёт копию «Отчет <месяц> <год>»
+export async function copyGSheet(id, name) {
+  return request(`/gsheet/${id}/copy`, {
+    method: 'POST',
+    body: JSON.stringify(name ? { name } : {}),
+  })
+}
