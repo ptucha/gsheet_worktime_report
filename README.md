@@ -8,8 +8,9 @@
 server/                 — API-сервер (Node.js + Express + TypeScript)
   migrations/           — SQL-миграции Flyway (схема БД)
   services/             — сервисы (Google API)
-  db.config.json         — конфиг подключения к PostgreSQL (в .gitignore)
-  google.config.json    — ключ сервисного аккаунта Google (в .gitignore)
+  db.config.json        — конфиг подключения к PostgreSQL (в .gitignore)
+  gcp-oauth.keys.json   — OAuth-клиент Google (в .gitignore)
+  .gdrive-server-credentials.json — refresh token пользователя Google (в .gitignore)
 client/                 — веб-интерфейс (Vue 3 + Vuetify)
 bruno/                  — коллекция REST-запросов для Bruno
 ```
@@ -20,7 +21,8 @@ bruno/                  — коллекция REST-запросов для Brun
 # 1. Сервер
 cd server
 cp db.config.example.json db.config.json     # затем отредактируйте
-cp google.config.example.json google.config.json  # затем отредактируйте
+# положите в server/ OAuth-ключи Google (gcp-oauth.keys.json)
+# авторизация Google выполняется один раз через кнопку на главной странице
 npm install
 npm run migrate        # применить миграции к БД
 npm run build          # скомпилировать TypeScript
@@ -92,56 +94,43 @@ npm run dev            # или dev-режим Vite (http://localhost:5173)
 
 ## Настройка доступа к Google Sheets API
 
-Приложение обращается к Google-таблицам **от имени сервисного аккаунта** (service account) — без участия пользователя и OAuth-браузерного входа.
-
-Конфигурация хранится в `server/google.config.json` (не коммитится — в `.gitignore`).
-Шаблон: `server/google.config.example.json`.
+Приложение обращается к Google-таблицам **от имени пользователя** (OAuth 2.0): сервер хранит `client_id`/`client_secret` и refresh token пользователя, по которому автоматически получает access token. Файлы создаются в Drive пользователя (у сервисных аккаунтов нет собственной квоты Drive).
 
 ### Шаг 1: создайте проект в Google Cloud
 
 1. Откройте [Google Cloud Console](https://console.cloud.google.com/)
 2. Создайте проект (или выберите существующий)
 
-### Шаг 2: включите Google Sheets API и Drive API
+### Шаг 2: включите API и настройте OAuth consent screen
 
-1. **APIs & Services → Library**
-2. Найдите и включите **Google Sheets API** (и при необходимости **Google Drive API**)
+1. **APIs & Services → Library** — включите **Google Sheets API** и **Google Drive API**
+2. **APIs & Services → OAuth consent screen** — настройте экран согласия (тип «Внешний»); в разделе **Data access** добавьте scopes:
+   - `https://www.googleapis.com/auth/spreadsheets`
+   - `https://www.googleapis.com/auth/spreadsheets.readonly`
+   - `https://www.googleapis.com/auth/drive`
 
-### Шаг 3: создайте сервисный аккаунт
+### Шаг 3: создайте OAuth-клиент
 
-1. **IAM & Admin → Service Accounts → Create Service Account**
-2. Укажите имя (например, `gsheet-report`) → Create and Continue → роль не обязательна → Done
+1. **APIs & Services → Credentials → Create Credentials → OAuth client ID**
+2. Тип приложения — **Desktop app** (или Web, указав redirect URI)
+3. Скачайте JSON-файл с ключами OAuth-клиента и положите его в `server/gcp-oauth.keys.json`
 
-### Шаг 4: скачайте JSON-ключ
+### Шаг 4: авторизуйтесь в Google
 
-1. Кликните по созданному сервисному аккаунту → вкладка **Keys**
-2. **Add Key → Create new key → JSON → Create**
-3. Браузер скачает JSON-файл со всеми нужными полями (`private_key`, `client_email`, ...)
-4. Скопируйте его содержимое в `server/google.config.json`:
-   ```bash
-   cp ~/Downloads/project-xxx-yyy.json server/google.config.json
-   ```
+Запустите сервер, откройте главную страницу приложения и нажмите **«Авторизоваться в Google»** — либо перейдите по адресу `http://localhost:3000/api/auth/google`.
 
-> ⚠️ **Безопасность:** `google.config.json` содержит приватный ключ. Файл в `.gitignore`, никогда не коммитите его. Если ключ скомпрометирован — удалите его в той же вкладке Keys и создайте новый.
+После согласия Google выдаст refresh token, который сервер сохранит в `server/.gdrive-server-credentials.json`.
 
-### Шаг 5: дайте сервисному аккаунту доступ к таблицам
+> ⚠️ **Безопасность:** `gcp-oauth.keys.json` и `.gdrive-server-credentials.json` содержат секреты. Оба файла в `.gitignore`, никогда не коммитите их.
 
-Сервисный аккаунт — это отдельный «пользователь» со своим email (поле `client_email` в конфиге, выглядит как `xxx@project-id.iam.gserviceaccount.com`).
-
-Для **каждой** Google-таблицы, с которой будет работать приложение:
-
-1. Откройте таблицу → **Настроить доступ** (Share)
-2. Вставьте email сервисного аккаунта
-3. Роль — **Редактор** (или «Читатель», если нужен только просмотр)
-
-### Шаг 6: проверьте конфигурацию
+### Шаг 5: проверьте конфигурацию
 
 ```bash
 cd server
 node --experimental-strip-types check-google.ts
 ```
 
-Скрипт проверит ключ и авторизацию. Для полной проверки доступа к конкретной таблице:
+Скрипт проверит ключи и авторизацию. Для полной проверки доступа к конкретной таблице:
 
 ```bash
 SPREADSHEET_ID=<id таблицы> node --experimental-strip-types check-google.ts
@@ -151,7 +140,13 @@ SPREADSHEET_ID=<id таблицы> node --experimental-strip-types check-google.
 `https://docs.google.com/spreadsheets/d/`**`1AbC...xyz`**`/edit`
 
 Вывод должен показать название таблицы, URL и список листов.
-Ошибка `403` — таблица не расшарена сервисному аккаунту (шаг 5).
+Ошибка `insufficient authentication scopes` — refresh token выдан без нужного scope: добавьте его в Data access и переавторизуйтесь.
+
+### Особенности авторизации
+
+- Если OAuth consent screen в статусе **Testing**, refresh token живёт **7 дней** — для постоянной работы переведите приложение в **Production**.
+- В dev-режиме клиент работает на `localhost:5173`; чтобы после авторизации вернуться на него, задайте `CLIENT_URL=http://localhost:5173` при запуске сервера.
+- `GOOGLE_REDIRECT_URI` переопределяет redirect URI (по умолчанию для Desktop-клиента — `http://localhost:3000/api/auth/google/callback`).
 
 ---
 
@@ -163,9 +158,9 @@ SPREADSHEET_ID=<id таблицы> node --experimental-strip-types check-google.
 # 1. Заполните переменные окружения
 cp .env.example .env        # укажите POSTGRES_PASSWORD (обязательно) и при необходимости POSTGRES_DB/USER, APP_PORT
 
-# 2. Положите ключ сервисного аккаунта Google (монтируется в контейнер read-only)
-cp server/google.config.example.json server/google.config.json
-# ...и заполните его
+# 2. Положите OAuth-ключи Google (монтируются в контейнер read-only)
+#    и файл с refresh token (создаётся после авторизации)
+cp ~/Downloads/client_secret_*.json server/gcp-oauth.keys.json
 
 # 3. Сборка и запуск
 docker compose up --build -d
@@ -180,7 +175,7 @@ docker compose logs -f app
 
 Особенности:
 - подключение к БД задаётся переменными `DB_HOST/DB_PORT/DB_DATABASE/DB_USER/DB_PASSWORD` (в `compose.yaml` они уже прокинуты в `app`); локально без них по-прежнему читается `server/db.config.json`;
-- `server/db.config.json` и `server/google.config.json` в образ не попадают (исключены `.dockerignore`);
+- `server/db.config.json`, `server/gcp-oauth.keys.json` и `server/.gdrive-server-credentials.json` в образ не попадают (исключены `.dockerignore`) и монтируются в контейнер из `compose.yaml`;
 - порт PostgreSQL наружу не публикуется — доступ только по внутренней сети Compose;
 - Flyway CLI скачивается при первом старте в volume `flyway-cli`, поэтому контейнеру нужен доступ в интернет;
 - данные БД хранятся в volume `pgdata`.
@@ -206,7 +201,11 @@ docker compose logs -f app
 | `GET /api/gsheet/:id` | документ по id |
 | `POST /api/gsheet` | создать документ (возвращает `{id}`) |
 | `POST /api/gsheet/:id` | обновить документ |
+| `POST /api/gsheet/:id/copy` | создать копию Google-таблицы документа (`{name?}`), очистить её и добавить запись в БД |
 | `DELETE /api/gsheet/:id` | удалить документ |
+| `GET /api/auth/google` | начало OAuth-авторизации Google |
+| `GET /api/auth/google/callback` | callback OAuth-авторизации Google |
+| `GET /api/auth/status` | статус авторизации Google (`{authorized}`) |
 | `GET /api/users` | список пользователей |
 | `GET /api/user/:id` | пользователь по id |
 | `POST /api/user` | создать пользователя (возвращает `{id}`) |
@@ -229,4 +228,5 @@ docker compose logs -f app
 | Файл | Что содержит | Коммитится? |
 |---|---|---|
 | `server/db.config.json` | креды PostgreSQL | нет (`.gitignore`), шаблон `db.config.example.json` |
-| `server/google.config.json` | ключ сервисного аккаунта Google | нет (`.gitignore`), шаблон `google.config.example.json` |
+| `server/gcp-oauth.keys.json` | OAuth-клиент Google (`client_id`, `client_secret`) | нет (`.gitignore`) |
+| `server/.gdrive-server-credentials.json` | refresh token пользователя Google | нет (`.gitignore`), создаётся при авторизации |

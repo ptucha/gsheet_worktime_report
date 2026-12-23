@@ -22,9 +22,11 @@ cd gsheet_worktime_report
 # на рабочей машине
 rsync -az --exclude node_modules --exclude dist --exclude .git \
   --exclude 'server/db.config.json' \
+  --exclude 'server/gcp-oauth.keys.json' \
+  --exclude 'server/.gdrive-server-credentials.json' \
   ./ pavel@goodboy:work/gsheet_worktime_report/
-# ключ Google копируется отдельно и требует chmod 644 (см. шаг 3)
-rsync -az server/google.config.json pavel@goodboy:work/gsheet_worktime_report/server/
+# OAuth-ключи Google копируются отдельно и требуют chmod 644 (см. шаг 3)
+rsync -az server/gcp-oauth.keys.json pavel@goodboy:work/gsheet_worktime_report/server/
 ```
 
 ## 2. Переменные окружения
@@ -42,20 +44,59 @@ POSTGRES_PASSWORD=<сгенерируйте: openssl rand -base64 24>
 APP_PORT=3001          # 3000 на goodboy занята Grafana
 ```
 
-## 3. Ключ сервисного аккаунта Google
+## 3. Доступ к Google API (OAuth 2.0)
+
+Приложение работает с Google-таблицами от имени пользователя (OAuth 2.0, refresh token).
+Нужны два файла в `server/`:
+
+1. `gcp-oauth.keys.json` — OAuth-клиент из Google Cloud Console (Desktop app или Web).
+   Монтируется в контейнер read-only.
+2. `.gdrive-server-credentials.json` — refresh token пользователя. Создаётся автоматически
+   после авторизации через браузер. Монтируется на запись: приложение обновляет туда access token.
+
+Скопируйте ключи на сервер:
 
 ```bash
-cp server/google.config.example.json server/google.config.json
+# на рабочей машине
+rsync -az server/gcp-oauth.keys.json pavel@goodboy:work/gsheet_worktime_report/server/
 ```
 
-Скопируйте в него содержимое рабочего ключа (`client_email`, `private_key`) — файл в `.gitignore`,
-в образ не попадает, монтируется в контейнер read-only.
+На сервере создайте файл с refresh token (пустой объект — до авторизации):
 
-⚠️ **Права:** внутри контейнера приложение работает под uid 1000 (`node`), поэтому файл должен быть
-читаем для всех: `chmod 644 server/google.config.json` (и `600` из `docker cp`/`rsync` ломает доступ —
-в логе будет `EACCES: permission denied, open '/app/server/google.config.json'`).
+```bash
+cd ~/work/gsheet_worktime_report
+touch server/.gdrive-server-credentials.json
+chmod 666 server/gcp-oauth.keys.json server/.gdrive-server-credentials.json
+```
 
-Не забудьте выдать сервисному аккаунту доступ (роль «Редактор») к нужным Google-таблицам.
+⚠️ **Права:** внутри контейнера приложение работает под uid 1000 (`node`), поэтому оба файла должны
+быть доступны этому пользователю: `chmod 644` для ключей (read-only) и `chmod 666` для файла с токеном
+(приложение его перезаписывает). Иначе в логе будет
+`EACCES: permission denied, open '/app/server/...'`.
+
+⚠️ **Пустой файл обязателен:** если `server/.gdrive-server-credentials.json` не существует в момент
+`docker compose up`, Docker создаст на его месте **каталог**, и приложение не сможет записать токен.
+
+### Авторизация Google
+
+После запуска приложения (`docker compose up -d`) откройте веб-интерфейс и нажмите кнопку
+**«Авторизоваться в Google»** на главной странице — либо перейдите на `/api/auth/google`.
+Согласитесь с доступом: refresh token сохранится в `server/.gdrive-server-credentials.json`.
+
+Порт 3000 на goodboy занят, а Google для Desktop-клиента разрешает только loopback-редирект.
+Поэтому авторизуйтесь через SSH-проброс порта:
+
+```bash
+# на рабочей машине
+ssh -L 3000:localhost:3001 goodboy
+```
+
+и откройте `http://localhost:3000/` — редирект `http://localhost:3000/api/auth/google/callback`
+попадёт на сервер через туннель, а после согласия браузер вернётся на главную.
+
+Для Web-клиента OAuth можно вместо этого задать `GOOGLE_REDIRECT_URI` и `CLIENT_URL` (переменные
+окружения сервера `app` в `compose.yaml`), указав внешний адрес вида
+`http://<IP_goodboy>:3001/api/auth/google/callback` и `http://<IP_goodboy>:3001/`.
 
 ## 4. Сборка и запуск
 
@@ -111,14 +152,16 @@ docker compose up --build -d
 rsync -az --delete \
   --exclude node_modules --exclude dist --exclude .git \
   --exclude 'server/db.config.json' \
-  --exclude 'server/google.config.json' \
+  --exclude 'server/gcp-oauth.keys.json' \
+  --exclude 'server/.gdrive-server-credentials.json' \
   --exclude .env \
   ./ pavel@goodboy:work/gsheet_worktime_report/
 ```
 
 Флаги важны:
 - `--delete` удаляет на сервере файлы, которых уже нет в проекте (иначе остаются мёртвые view/роуты);
-- исключения защищают `.env` и ключ Google — на сервере они живут только там и `rsync` их перезаписывать не должен.
+- исключения защищают `.env`, OAuth-ключи Google и файл с refresh token — на сервере они живут
+  только там и `rsync` их перезаписывать не должен.
 
 Затем на сервере:
 
