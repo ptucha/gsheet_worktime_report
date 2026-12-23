@@ -178,7 +178,13 @@ gsheetRouter.post('/api/gsheet/:id/copy', async (req, res) => {
     })
   }
 
-  res.status(201).json(copy)
+  // Создаём запись о копии в gsheet_documents: имя и url — из копии, статус created
+  const { rows: inserted } = await pool.query<{ id: number }>(
+    'INSERT INTO gsheet_documents (name, url, status) VALUES ($1, $2, $3) RETURNING id',
+    [copy.name, copy.url, 'created'],
+  )
+
+  res.status(201).json({ ...copy, documentId: Number(inserted[0].id) })
 })
 
 // DELETE /gsheet/:id — удалить документ
