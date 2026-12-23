@@ -1,5 +1,7 @@
 import { Router } from 'express'
 import { pool } from './db.js'
+import { copySpreadsheet } from './services/google.service.js'
+import { extractSpreadsheetId } from './tools.js'
 
 // Роутер для работы с GSheet-документами
 export const gsheetRouter = Router()
@@ -114,6 +116,39 @@ gsheetRouter.post('/api/gsheet/:id', async (req, res) => {
   )
   if (rows.length === 0) return res.status(404).json({ error: `Документ ${id} не найден` })
   res.json(rows[0])
+})
+
+// POST /gsheet/:id/copy — создать копию Google-таблицы документа
+// в том же каталоге с новым именем (по умолчанию «<name> (копия)»)
+gsheetRouter.post('/api/gsheet/:id/copy', async (req, res) => {
+  const id = parseId(req.params.id)
+  if (id === null) return res.status(400).json({ error: 'id должен быть целым положительным числом' })
+
+  const { name } = (req.body ?? {}) as { name?: string }
+
+  const { rows } = await pool.query<{ name: string; url: string }>(
+    'SELECT name, url FROM gsheet_documents WHERE id = $1',
+    [id],
+  )
+  if (rows.length === 0) return res.status(404).json({ error: `Документ ${id} не найден` })
+
+  const spreadsheetId = extractSpreadsheetId(rows[0].url)
+  if (!spreadsheetId) {
+    return res.status(400).json({ error: `Не удалось извлечь id таблицы из url: ${rows[0].url}` })
+  }
+
+  const copyName =
+    typeof name === 'string' && name.trim() !== '' ? name.trim() : `${rows[0].name} (копия)`
+
+  try {
+    const copy = await copySpreadsheet(spreadsheetId, copyName)
+    res.status(201).json(copy)
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err)
+    res.status(502).json({
+      error: `Не удалось скопировать таблицу ${spreadsheetId}: ${message.split('\n')[0]}`,
+    })
+  }
 })
 
 // DELETE /gsheet/:id — удалить документ

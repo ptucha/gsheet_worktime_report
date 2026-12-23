@@ -1,0 +1,21 @@
+meta {
+  name: Copy gsheet
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/api/gsheet/{{docId}}/copy
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "name": "Отчёт за декабрь (копия)"
+  }
+}
+
+vars:pre-request {
+  docId: 1
+}
