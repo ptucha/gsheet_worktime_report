@@ -9,7 +9,8 @@ report.html
 .env
 .env.*
 server/db.config.json
-server/google.config.json
+server/gcp-oauth.keys.json
+server/.gdrive-server-credentials.json
 
 # --- зависимости и результаты сборки ---
 client/node_modules

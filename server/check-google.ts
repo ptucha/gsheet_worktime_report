@@ -2,7 +2,7 @@
  * Проверка конфигурации Google API.
  *
  * Шаги:
- *  1. Читает google.config.json
+ *  1. Читает OAuth-ключи и сохранённый refresh token
  *  2. Получает access token (проверка ключа и авторизации в Google)
  *  3. Если указан SPREADSHEET_ID (env или константа ниже) — читает метаданные таблицы
  *
@@ -14,7 +14,7 @@ import { getAuthClient, getSpreadsheetInfo } from './services/google.service.ts'
 const SPREADSHEET_ID = process.env.SPREADSHEET_ID ?? ''
 
 async function main() {
-  console.log('1. Читаем google.config.json...')
+  console.log('1. Читаем OAuth-ключи и refresh token...')
   console.log('2. Авторизуемся в Google (получаем access token)...')
   const client = getAuthClient()
   const token = await client.getAccessToken()

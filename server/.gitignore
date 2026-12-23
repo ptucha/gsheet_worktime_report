@@ -1,6 +1,5 @@
 node_modules
 dist
 db.config.json
-google.config.json
 gcp-oauth.keys.json
 .gdrive-server-credentials.json
