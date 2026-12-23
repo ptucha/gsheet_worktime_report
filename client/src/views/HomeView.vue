@@ -2,6 +2,28 @@
 import { onMounted, ref } from 'vue'
 import { fetchGSheets } from '../api/gsheets'
 import { showUsers, updateUserFromGSheet } from '../api/tools'
+import { fetchGoogleAuthStatus, googleAuthUrl } from '../api/auth'
+
+// Статус авторизации Google: null — ещё не загружен
+const googleAuthorized = ref(null)
+const loadingGoogleStatus = ref(false)
+
+async function loadGoogleStatus() {
+  loadingGoogleStatus.value = true
+  try {
+    const { authorized } = await fetchGoogleAuthStatus()
+    googleAuthorized.value = authorized
+  } catch {
+    googleAuthorized.value = false
+  } finally {
+    loadingGoogleStatus.value = false
+  }
+}
+
+// Переход на страницу согласия Google (редирект вернёт обратно)
+function loginWithGoogle() {
+  window.location.href = googleAuthUrl
+}
 
 const documents = ref([])
 const selectedDocument = ref(null)
@@ -31,7 +53,10 @@ async function loadDocuments() {
   }
 }
 
-onMounted(loadDocuments)
+onMounted(() => {
+  loadDocuments()
+  loadGoogleStatus()
+})
 
 // Загрузка сотрудников выбранного документа
 async function loadEmployees() {
@@ -66,6 +91,29 @@ async function updateUser(user, index) {
 <template>
   <v-container>
     <h1 class="text-h4 mb-4">Главная</h1>
+
+    <!-- Авторизация Google -->
+    <v-card class="mb-4" variant="outlined">
+      <v-card-text class="d-flex flex-wrap align-center ga-3">
+        <v-icon :color="googleAuthorized ? 'green' : 'grey'" size="28">mdi-google</v-icon>
+        <div class="flex-grow-1">
+          <div class="text-subtitle-1">Google-аккаунт</div>
+          <div class="text-body-2 text-medium-emphasis">
+            <template v-if="googleAuthorized === null">Проверяем статус…</template>
+            <template v-else-if="googleAuthorized">Подключён — таблицы доступны</template>
+            <template v-else>Не авторизован — войдите, чтобы работать с Google Sheets</template>
+          </div>
+        </div>
+        <v-btn
+          color="primary"
+          prepend-icon="mdi-google"
+          :loading="loadingGoogleStatus"
+          @click="loginWithGoogle"
+        >
+          {{ googleAuthorized ? 'Переподключить Google' : 'Авторизоваться в Google' }}
+        </v-btn>
+      </v-card-text>
+    </v-card>
 
     <v-alert v-if="error" type="error" closable class="mb-4" @click:close="error = null">
       {{ error }}
