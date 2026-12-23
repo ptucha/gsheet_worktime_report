@@ -4,6 +4,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { migrate } from './db.js'
 import { gsheetRouter } from './gsheets.js'
+import { authRouter } from './google-oauth.js'
 import { userRouter } from './users.js'
 import { hourRouter } from './hours.js'
 import { toolRouter } from './tools.js'
@@ -21,6 +22,9 @@ app.use(express.json())
 app.get('/api/hello', (_req: Request, res: Response) => {
   res.json({ message: 'Привет с сервера Node.js!' })
 })
+
+// OAuth-авторизация Google (кнопка на главной странице клиента)
+app.use(authRouter)
 
 // Инструменты работы с Google Sheets.
 // Подключается раньше gsheetRouter: иначе POST /api/gsheet/update
